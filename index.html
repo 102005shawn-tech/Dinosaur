@@ -718,4 +718,1180 @@
             era: '時代：白堊紀深海（海生爬行動物）',
             size: '身長：約 12 公尺（像一艘潛水艇）',
             desc: '蛇頸龍生活在白堊紀大海裡，長著超長的脖子和四片像船槳的大鰭，在水中像海龜一樣優雅飛行，最愛吃小魚！',
-            fossilDesc: '變成化石後可以
+            fossilDesc: '變成化石後可以看到蛇頸龍有超過 70 節頸椎骨，還有四片像扇子一樣的指骨船槳！',
+            likeMsg: '咕嚕咕嚕～水裡的小魚真美味！蛇頸龍開心地轉圈圈！',
+            dislikeMsg: '吐泡泡！蛇頸龍在海裡只吃小魚，不吃陸地樹葉喔！'
+          }
+        }
+      }
+    };
+
+    // =========================================================
+    // 2. Three.js 基礎場景、相機與水陸環境建構
+    // =========================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(ERA_CATALOG.triassic.skyColor);
+    scene.fog = new THREE.FogExp2(ERA_CATALOG.triassic.skyColor, 0.025);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(7.5, 4.5, 9.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0.5, 1.8, 0);
+    controls.minDistance = 4.5;
+    controls.maxDistance = 19;
+    controls.maxPolarAngle = Math.PI / 2 - 0.03;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+    const dirLight = new THREE.DirectionalLight(0xfff3d6, 1.35);
+    dirLight.position.set(8, 14, 7);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    scene.add(dirLight);
+
+    const islandMat = new THREE.MeshStandardMaterial({ color: ERA_CATALOG.triassic.groundColor, roughness: 0.85 });
+    const island = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 5.4, 0.8, 28), islandMat);
+    island.position.y = -0.4;
+    island.receiveShadow = true;
+    scene.add(island);
+
+    // 陸地裝飾
+    const landDecoGroup = new THREE.Group();
+    scene.add(landDecoGroup);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d99ae, flatShading: true });
+    const leafDecoMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, flatShading: true });
+    [[-3.6, 0.2, 2.3, 0.45], [3.8, 0.25, -2.1, 0.55], [-2.8, 0.15, -3.4, 0.35]].forEach(([x, y, z, s]) => {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
+      rock.position.set(x, y, z);
+      rock.castShadow = true;
+      landDecoGroup.add(rock);
+    });
+    [[3.1, 0, 2.8], [-3.9, 0, -0.9]].forEach(([x, y, z]) => {
+      const fern = new THREE.Group();
+      for (let i = 0; i < 5; i++) {
+        const l = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.95, 4), leafDecoMat);
+        l.position.y = 0.38;
+        l.rotation.z = 0.65;
+        l.rotation.y = (i * Math.PI * 2) / 5;
+        fern.add(l);
+      }
+      fern.position.set(x, y, z);
+      landDecoGroup.add(fern);
+    });
+
+    // 海洋環境（水中角色專用：珊瑚礁 + 水泡 + 海水光罩）
+    const oceanDecoGroup = new THREE.Group();
+    oceanDecoGroup.visible = false;
+    scene.add(oceanDecoGroup);
+
+    const waterSurface = new THREE.Mesh(
+      new THREE.CylinderGeometry(6.25, 6.25, 6.5, 28, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    waterSurface.position.y = 3.2;
+    oceanDecoGroup.add(waterSurface);
+
+    const coralColors = [0xf472b6, 0xfb923c, 0xa78bfa];
+    [[-3.5, 0.2, 2.2], [3.6, 0.2, -1.8], [-2.6, 0.2, -3.1], [2.8, 0.2, 2.9]].forEach(([x, y, z], idx) => {
+      const coral = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: coralColors[idx % coralColors.length], flatShading: true });
+      for (let i = 0; i < 4; i++) {
+        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.85, 5), mat);
+        branch.position.set((i - 1.5) * 0.18, 0.35, (i % 2 - 0.5) * 0.18);
+        branch.rotation.z = (i - 1.5) * 0.25;
+        coral.add(branch);
+      }
+      coral.position.set(x, y, z);
+      oceanDecoGroup.add(coral);
+    });
+
+    const waterBubbles = [];
+    const bubbleGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.55 });
+    for (let i = 0; i < 24; i++) {
+      const b = new THREE.Mesh(bubbleGeo, bubbleMat);
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 1.2 + Math.random() * 4.2;
+      b.position.set(Math.cos(angle) * dist, Math.random() * 5.5, Math.sin(angle) * dist);
+      b.scale.setScalar(0.5 + Math.random() * 1.1);
+      oceanDecoGroup.add(b);
+      waterBubbles.push({ mesh: b, speed: 0.5 + Math.random() * 0.9, wobble: Math.random() * Math.PI * 2 });
+    }
+
+    // =========================================================
+    // 3. 模組化 3D 骨架恐龍建構系統（支援全部 15 隻獨立造型與化石）
+    // =========================================================
+    function makeMesh(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, flatShading: true });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, rz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      return m;
+    }
+
+    function addCuteEyes(parent, x, y, zOffset) {
+      const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const pupil = new THREE.MeshBasicMaterial({ color: 0x111111 });
+      [-1, 1].forEach((side) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 10), white);
+        eye.position.set(x, y, side * zOffset);
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), pupil);
+        p.position.set(x + 0.05, y, side * (zOffset + 0.06));
+        parent.add(eye, p);
+      });
+    }
+
+    const BONE_COLOR = 0xf4efe6;
+    const BONE_DARK = 0xd6ccc2;
+
+    function addSpineAndRibs(parent, count, startX, endX, startY, endY, ribRadius, ribHeight) {
+      for (let i = 0; i < count; i++) {
+        const t = i / Math.max(1, count - 1);
+        const x = THREE.MathUtils.lerp(startX, endX, t);
+        const y = THREE.MathUtils.lerp(startY, endY, t);
+        parent.add(makeMesh(new THREE.BoxGeometry(0.18, 0.22, 0.2), BONE_COLOR, x, y, 0));
+        parent.add(makeMesh(new THREE.BoxGeometry(0.09, 0.2, 0.08), BONE_DARK, x, y + 0.18, 0));
+        if (ribRadius > 0) {
+          [-1, 1].forEach((side) => {
+            const rib = makeMesh(
+              new THREE.TorusGeometry(ribRadius, 0.042, 5, 10, Math.PI * 0.78),
+              BONE_COLOR,
+              x,
+              y - ribRadius * 0.72,
+              side * 0.12,
+              0,
+              side * 0.25,
+              Math.PI * 0.62
+            );
+            rib.scale.set(0.75, ribHeight, 1);
+            parent.add(rib);
+          });
+        }
+      }
+    }
+
+    // 建構器 A：雙足獸腳類 / 鳥腳類（霸王龍、腔骨龍、始盜龍、艾雷拉龍、異特龍、副櫛龍）
+    function createBipedRig(cfg) {
+      const root = new THREE.Group();
+      const s = cfg.scale || 1;
+      root.scale.setScalar(s);
+
+      const bodyPivot = new THREE.Group();
+      bodyPivot.position.set(0, 1.6, 0);
+      root.add(bodyPivot);
+
+      const fleshBody = new THREE.Group();
+      fleshBody.add(makeMesh(new THREE.BoxGeometry(cfg.bodyLen, cfg.bodyH, cfg.bodyW), cfg.skin, 0, 0.2, 0, 0, 0, -0.18));
+      fleshBody.add(makeMesh(new THREE.BoxGeometry(cfg.bodyLen * 0.8, cfg.bodyH * 0.32, cfg.bodyW * 0.88), cfg.belly, 0.05, -0.25, 0, 0, 0, -0.18));
+      bodyPivot.add(fleshBody);
+
+      const boneBody = new THREE.Group();
+      addSpineAndRibs(boneBody, 6, -cfg.bodyLen * 0.38, cfg.bodyLen * 0.38, 0.42, 0.6, cfg.bodyH * 0.38, 1.1);
+      boneBody.visible = false;
+      bodyPivot.add(boneBody);
+
+      // 頭部樞紐
+      const headPivot = new THREE.Group();
+      headPivot.position.set(cfg.bodyLen * 0.48, 0.78, 0);
+      bodyPivot.add(headPivot);
+
+      const fleshHead = new THREE.Group();
+      fleshHead.add(makeMesh(new THREE.BoxGeometry(0.65, cfg.neckH, 0.65), cfg.skin, 0.1, cfg.neckH * 0.35, 0, 0, 0, -0.25));
+      const headY = cfg.neckH * 0.72;
+      fleshHead.add(makeMesh(new THREE.BoxGeometry(cfg.headLen, cfg.headH, cfg.headW), cfg.skin, 0.55, headY, 0));
+      addCuteEyes(fleshHead, 0.55, headY + cfg.headH * 0.2, cfg.headW * 0.49);
+
+      // 特色頭飾（異特龍眉角、副櫛龍管狀長頭冠）
+      if (cfg.crest === 'parasaur') {
+        fleshHead.add(makeMesh(new THREE.CylinderGeometry(0.12, 0.22, 1.35, 7), cfg.belly, -0.25, headY + 0.55, 0, 0, 0, 0.85));
+      } else if (cfg.crest === 'allosaur') {
+        [-0.25, 0.25].forEach((z) => {
+          fleshHead.add(makeMesh(new THREE.ConeGeometry(0.1, 0.28, 5), 0xfbbf24, 0.65, headY + 0.42, z));
+        });
+      }
+      headPivot.add(fleshHead);
+
+      const boneHead = new THREE.Group();
+      addSpineAndRibs(boneHead, 3, -0.05, 0.22, 0.05, headY * 0.75, 0, 0);
+      boneHead.add(makeMesh(new THREE.BoxGeometry(cfg.headLen * 0.96, cfg.headH * 0.9, cfg.headW * 0.9), BONE_COLOR, 0.55, headY, 0));
+      [-cfg.headW * 0.46, cfg.headW * 0.46].forEach((z) => {
+        boneHead.add(makeMesh(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 8), 0x1e293b, 0.55, headY + 0.12, z, Math.PI / 2));
+      });
+      if (cfg.crest === 'parasaur') {
+        boneHead.add(makeMesh(new THREE.CylinderGeometry(0.1, 0.2, 1.32, 7), BONE_DARK, -0.25, headY + 0.55, 0, 0, 0, 0.85));
+      }
+      boneHead.visible = false;
+      headPivot.add(boneHead);
+
+      // 下巴
+      const jawPivot = new THREE.Group();
+      jawPivot.position.set(0.2, headY - cfg.headH * 0.48, 0);
+      headPivot.add(jawPivot);
+      const fleshJaw = makeMesh(new THREE.BoxGeometry(cfg.headLen * 0.82, 0.24, cfg.headW * 0.78), cfg.belly, 0.35, -0.05, 0);
+      const boneJaw = makeMesh(new THREE.BoxGeometry(cfg.headLen * 0.8, 0.18, cfg.headW * 0.72), BONE_COLOR, 0.35, -0.05, 0);
+      boneJaw.visible = false;
+      jawPivot.add(fleshJaw, boneJaw);
+
+      // 尾巴
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(-cfg.bodyLen * 0.45, 0.3, 0);
+      bodyPivot.add(tailPivot);
+      const fleshTail = makeMesh(new THREE.ConeGeometry(cfg.bodyH * 0.38, cfg.tailLen, 6), cfg.skin, -cfg.tailLen * 0.45, 0.08, 0, 0, 0, Math.PI / 2 - 0.12);
+      const boneTail = new THREE.Group();
+      for (let i = 0; i < 7; i++) {
+        const k = 1 - i * 0.11;
+        boneTail.add(makeMesh(new THREE.BoxGeometry(0.22 * k, 0.18 * k, 0.18 * k), BONE_COLOR, -0.2 - i * (cfg.tailLen * 0.12), 0.03 * i, 0));
+      }
+      boneTail.visible = false;
+      tailPivot.add(fleshTail, boneTail);
+
+      const fleshParts = [fleshBody, fleshHead, fleshJaw, fleshTail];
+      const boneParts = [boneBody, boneHead, boneJaw, boneTail];
+      const arms = [];
+
+      [-cfg.bodyW * 0.48, cfg.bodyW * 0.48].forEach((z) => {
+        const arm = new THREE.Group();
+        arm.position.set(cfg.bodyLen * 0.45, 0.1, z);
+        const fArm = makeMesh(new THREE.BoxGeometry(cfg.armLen, 0.15, 0.15), cfg.belly, cfg.armLen * 0.4, -0.08, 0, 0, 0, -0.4);
+        const bArm = makeMesh(new THREE.CylinderGeometry(0.045, 0.045, cfg.armLen, 5), BONE_COLOR, cfg.armLen * 0.4, -0.08, 0, 0, 0, Math.PI / 2 - 0.4);
+        bArm.visible = false;
+        arm.add(fArm, bArm);
+        bodyPivot.add(arm);
+        arms.push(arm);
+        fleshParts.push(fArm);
+        boneParts.push(bArm);
+      });
+
+      const legs = [];
+      [-cfg.bodyW * 0.36, cfg.bodyW * 0.36].forEach((z) => {
+        const legPivot = new THREE.Group();
+        legPivot.position.set(-0.1, 1.3, z);
+        const fLeg = new THREE.Group();
+        fLeg.add(makeMesh(new THREE.BoxGeometry(0.48, 1.1, 0.38), cfg.skin, 0, -0.52, 0));
+        fLeg.add(makeMesh(new THREE.BoxGeometry(0.66, 0.22, 0.44), cfg.belly, 0.1, -1.16, 0));
+
+        const bLeg = new THREE.Group();
+        bLeg.add(makeMesh(new THREE.CylinderGeometry(0.1, 0.1, 1.05, 6), BONE_COLOR, 0, -0.52, 0));
+        bLeg.add(makeMesh(new THREE.SphereGeometry(0.15, 7, 7), BONE_DARK, 0, -0.52, 0));
+        bLeg.add(makeMesh(new THREE.BoxGeometry(0.58, 0.1, 0.34), BONE_COLOR, 0.14, -1.2, 0));
+        bLeg.visible = false;
+
+        legPivot.add(fLeg, bLeg);
+        root.add(legPivot);
+        legs.push(legPivot);
+        fleshParts.push(fLeg);
+        boneParts.push(bLeg);
+      });
+
+      return {
+        root,
+        bodyPivot,
+        headPivot,
+        jawPivot,
+        tailPivot,
+        arms,
+        legs,
+        flippers: [],
+        fleshParts,
+        boneParts,
+        mouthOffset: new THREE.Vector3((cfg.bodyLen * 0.48 + 0.9) * s, (1.6 + 0.78 + headY) * s, 0),
+        baseY: 0
+      };
+    }
+
+    // 建構器 B：四足植食類（腕龍、板龍、梁龍、三角龍、劍龍、甲龍）
+    function createQuadrupedRig(cfg) {
+      const root = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      bodyPivot.position.set(0, cfg.legH + 0.35, 0);
+      root.add(bodyPivot);
+
+      const fleshBody = new THREE.Group();
+      fleshBody.add(makeMesh(new THREE.BoxGeometry(cfg.bodyLen, cfg.bodyH, cfg.bodyW), cfg.skin, -0.15, 0.1, 0, 0, 0, cfg.bodyTilt || 0));
+
+      // 劍龍背板或甲龍裝甲背刺
+      if (cfg.backStyle === 'stegosaurus') {
+        for (let i = 0; i < 5; i++) {
+          [-0.24, 0.24].forEach((z) => {
+            const plate = makeMesh(new THREE.BoxGeometry(0.38, 0.55, 0.08), 0xf59e0b, -0.9 + i * 0.42, cfg.bodyH * 0.55 + 0.22, z, 0, 0, Math.PI / 4);
+            fleshBody.add(plate);
+          });
+        }
+      } else if (cfg.backStyle === 'ankylosaurus') {
+        for (let i = 0; i < 4; i++) {
+          [-0.45, 0, 0.45].forEach((z) => {
+            fleshBody.add(makeMesh(new THREE.ConeGeometry(0.16, 0.28, 5), 0xd97706, -0.85 + i * 0.48, cfg.bodyH * 0.56, z));
+          });
+        }
+      }
+      bodyPivot.add(fleshBody);
+
+      const boneBody = new THREE.Group();
+      addSpineAndRibs(boneBody, 7, -cfg.bodyLen * 0.45, cfg.bodyLen * 0.35, 0.45, 0.65, cfg.bodyH * 0.42, 1.05);
+      if (cfg.backStyle === 'stegosaurus') {
+        for (let i = 0; i < 5; i++) {
+          boneBody.add(makeMesh(new THREE.BoxGeometry(0.34, 0.48, 0.06), BONE_DARK, -0.9 + i * 0.42, cfg.bodyH * 0.55 + 0.22, 0, 0, 0, Math.PI / 4));
+        }
+      }
+      boneBody.visible = false;
+      bodyPivot.add(boneBody);
+
+      // 脖子與頭部樞紐
+      const headPivot = new THREE.Group();
+      headPivot.position.set(cfg.bodyLen * 0.42, 0.35, 0);
+      bodyPivot.add(headPivot);
+
+      const fleshHead = new THREE.Group();
+      const neckH = cfg.neckLen || 0.4;
+      if (cfg.neckLen > 0.5) {
+        fleshHead.add(makeMesh(new THREE.BoxGeometry(0.58, neckH, 0.58), cfg.skin, 0.25, neckH * 0.45, 0, 0, 0, -0.25));
+      }
+      const headX = cfg.neckLen > 0.5 ? 0.72 : 0.55;
+      const headY = cfg.neckLen > 0.5 ? neckH * 0.88 : 0.12;
+
+      if (cfg.headStyle === 'triceratops') {
+        fleshHead.add(makeMesh(new THREE.BoxGeometry(0.3, 1.48, 1.62), 0x21867a, 0.12, 0.42, 0, 0, 0, -0.22));
+        fleshHead.add(makeMesh(new THREE.BoxGeometry(1.05, 0.68, 0.9), cfg.skin, 0.62, 0.1, 0));
+        fleshHead.add(makeMesh(new THREE.ConeGeometry(0.1, 0.9, 6), 0xfefae0, 1.1, 0.48, 0.3, 0, 0, -Math.PI / 2 + 0.25));
+        fleshHead.add(makeMesh(new THREE.ConeGeometry(0.1, 0.9, 6), 0xfefae0, 1.1, 0.48, -0.3, 0, 0, -Math.PI / 2 + 0.25));
+        fleshHead.add(makeMesh(new THREE.ConeGeometry(0.08, 0.42, 6), 0xfefae0, 1.2, 0.1, 0, 0, 0, -0.3));
+        addCuteEyes(fleshHead, 0.58, 0.26, 0.45);
+      } else {
+        fleshHead.add(makeMesh(new THREE.BoxGeometry(0.88, 0.46, 0.6), cfg.skin, headX, headY, 0));
+        addCuteEyes(fleshHead, headX, headY + 0.1, 0.3);
+      }
+      headPivot.add(fleshHead);
+
+      const boneHead = new THREE.Group();
+      if (cfg.neckLen > 0.5) {
+        addSpineAndRibs(boneHead, 8, 0.0, 0.5, 0.15, headY * 0.92, 0, 0);
+      }
+      if (cfg.headStyle === 'triceratops') {
+        boneHead.add(makeMesh(new THREE.BoxGeometry(0.24, 1.45, 1.56), BONE_DARK, 0.12, 0.42, 0, 0, 0, -0.22));
+        boneHead.add(makeMesh(new THREE.BoxGeometry(1.0, 0.64, 0.85), BONE_COLOR, 0.62, 0.1, 0));
+        boneHead.add(makeMesh(new THREE.ConeGeometry(0.1, 0.9, 6), BONE_COLOR, 1.1, 0.48, 0.3, 0, 0, -Math.PI / 2 + 0.25));
+        boneHead.add(makeMesh(new THREE.ConeGeometry(0.1, 0.9, 6), BONE_COLOR, 1.1, 0.48, -0.3, 0, 0, -Math.PI / 2 + 0.25));
+      } else {
+        boneHead.add(makeMesh(new THREE.BoxGeometry(0.84, 0.42, 0.54), BONE_COLOR, headX, headY, 0));
+      }
+      boneHead.visible = false;
+      headPivot.add(boneHead);
+
+      // 下巴
+      const jawPivot = new THREE.Group();
+      jawPivot.position.set(headX - 0.25, headY - 0.22, 0);
+      headPivot.add(jawPivot);
+      const fleshJaw = makeMesh(new THREE.BoxGeometry(0.72, 0.18, 0.48), cfg.belly, 0.28, -0.02, 0);
+      const boneJaw = makeMesh(new THREE.BoxGeometry(0.7, 0.15, 0.44), BONE_COLOR, 0.28, -0.02, 0);
+      boneJaw.visible = false;
+      jawPivot.add(fleshJaw, boneJaw);
+
+      // 尾巴樞紐（劍龍尾刺、甲龍流星鎚）
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(-cfg.bodyLen * 0.52, 0, 0);
+      bodyPivot.add(tailPivot);
+
+      const fleshTail = new THREE.Group();
+      fleshTail.add(makeMesh(new THREE.ConeGeometry(0.42, cfg.tailLen, 6), cfg.skin, -cfg.tailLen * 0.45, -0.15, 0, 0, 0, Math.PI / 2 + 0.2));
+      if (cfg.backStyle === 'stegosaurus') {
+        [-0.18, 0.18].forEach((z) => {
+          fleshTail.add(makeMesh(new THREE.ConeGeometry(0.08, 0.55, 5), 0xfefae0, -cfg.tailLen * 0.82, 0.05, z, 0.4 * Math.sign(z), 0, 0.4));
+        });
+      } else if (cfg.backStyle === 'ankylosaurus') {
+        fleshTail.add(makeMesh(new THREE.DodecahedronGeometry(0.38, 0), 0xd97706, -cfg.tailLen * 0.88, -0.25, 0));
+      }
+
+      const boneTail = new THREE.Group();
+      for (let i = 0; i < 8; i++) {
+        const k = 1 - i * 0.1;
+        boneTail.add(makeMesh(new THREE.BoxGeometry(0.2 * k, 0.16 * k, 0.16 * k), BONE_COLOR, -0.2 - i * (cfg.tailLen * 0.11), -0.05 * i, 0));
+      }
+      if (cfg.backStyle === 'ankylosaurus') {
+        boneTail.add(makeMesh(new THREE.DodecahedronGeometry(0.36, 0), BONE_DARK, -cfg.tailLen * 0.88, -0.25, 0));
+      }
+      boneTail.visible = false;
+      tailPivot.add(fleshTail, boneTail);
+
+      const fleshParts = [fleshBody, fleshHead, fleshJaw, fleshTail];
+      const boneParts = [boneBody, boneHead, boneJaw, boneTail];
+      const legs = [];
+
+      const frontH = cfg.frontLegH || cfg.legH;
+      const backH = cfg.legH;
+      [
+        [cfg.bodyLen * 0.26, frontH, cfg.bodyW * 0.38, frontH],
+        [cfg.bodyLen * 0.26, frontH, -cfg.bodyW * 0.38, frontH],
+        [-cfg.bodyLen * 0.36, backH, cfg.bodyW * 0.38, backH],
+        [-cfg.bodyLen * 0.36, backH, -cfg.bodyW * 0.38, backH]
+      ].forEach(([x, y, z, h]) => {
+        const legPivot = new THREE.Group();
+        legPivot.position.set(x, y, z);
+        const fLeg = makeMesh(new THREE.BoxGeometry(0.44, h, 0.44), cfg.skin, 0, -h / 2, 0);
+        const bLeg = new THREE.Group();
+        bLeg.add(makeMesh(new THREE.CylinderGeometry(0.1, 0.1, h - 0.04, 6), BONE_COLOR, 0, -h / 2, 0));
+        bLeg.add(makeMesh(new THREE.SphereGeometry(0.15, 7, 7), BONE_DARK, 0, -h / 2, 0));
+        bLeg.add(makeMesh(new THREE.BoxGeometry(0.4, 0.1, 0.36), BONE_COLOR, 0.05, -h + 0.05, 0));
+        bLeg.visible = false;
+
+        legPivot.add(fLeg, bLeg);
+        root.add(legPivot);
+        legs.push(legPivot);
+        fleshParts.push(fLeg);
+        boneParts.push(bLeg);
+      });
+
+      return {
+        root,
+        bodyPivot,
+        headPivot,
+        jawPivot,
+        tailPivot,
+        arms: [],
+        legs,
+        flippers: [],
+        fleshParts,
+        boneParts,
+        mouthOffset: new THREE.Vector3(cfg.bodyLen * 0.42 + headX + 0.45, cfg.legH + 0.7 + headY, 0),
+        baseY: 0
+      };
+    }
+
+    // 建構器 C：海洋爬行動物（三疊紀幻龍、侏羅紀魚龍、白堊紀蛇頸龍）
+    function createAquaticRig(cfg) {
+      const root = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      root.add(bodyPivot);
+
+      const fleshBody = new THREE.Group();
+      const torso = makeMesh(new THREE.SphereGeometry(1.12, 12, 10), cfg.skin, -0.1, 0.1, 0);
+      torso.scale.set(cfg.bodyStretch, 0.62, 0.9);
+      const belly = makeMesh(new THREE.SphereGeometry(1.06, 12, 10), cfg.belly, -0.1, -0.12, 0);
+      belly.scale.set(cfg.bodyStretch * 0.96, 0.52, 0.86);
+      fleshBody.add(torso, belly);
+
+      // 魚龍專屬背鰭與月牙尾鰭
+      if (cfg.style === 'ichthyosaur') {
+        fleshBody.add(makeMesh(new THREE.ConeGeometry(0.32, 0.85, 4), cfg.skin, -0.1, 0.82, 0, 0, 0, -0.35));
+      }
+      bodyPivot.add(fleshBody);
+
+      const boneBody = new THREE.Group();
+      addSpineAndRibs(boneBody, 8, -1.2, 0.95, 0.22, 0.25, 0.62, 0.7);
+      boneBody.visible = false;
+      bodyPivot.add(boneBody);
+
+      // 頭部與脖子樞紐
+      const headPivot = new THREE.Group();
+      headPivot.position.set(1.1, 0.12, 0);
+      bodyPivot.add(headPivot);
+
+      const fleshHead = new THREE.Group();
+      const boneHead = new THREE.Group();
+
+      let headTipX = 1.6;
+      let headTipY = 2.1;
+
+      if (cfg.style === 'ichthyosaur') {
+        // 魚龍：流線海豚長吻部
+        fleshHead.add(makeMesh(new THREE.ConeGeometry(0.45, 1.45, 8), cfg.skin, 0.55, 0.1, 0, 0, 0, -Math.PI / 2));
+        addCuteEyes(fleshHead, 0.35, 0.24, 0.38);
+
+        boneHead.add(makeMesh(new THREE.ConeGeometry(0.4, 1.4, 8), BONE_COLOR, 0.55, 0.1, 0, 0, 0, -Math.PI / 2));
+        [-0.36, 0.36].forEach((z) => {
+          boneHead.add(makeMesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 10), 0x0a3656, 0.35, 0.22, z, Math.PI / 2));
+        });
+        headTipX = 1.25;
+        headTipY = 0.05;
+      } else {
+        // 幻龍與蛇頸龍：長脖子 + 小頭
+        const neckScale = cfg.style === 'nothosaurus' ? 0.65 : 1.0;
+        fleshHead.add(makeMesh(new THREE.CylinderGeometry(0.26, 0.42, 1.6 * neckScale, 8), cfg.skin, 0.42 * neckScale, 0.52 * neckScale, 0, 0, 0, -0.6));
+        fleshHead.add(makeMesh(new THREE.CylinderGeometry(0.21, 0.26, 1.4 * neckScale, 8), cfg.skin, 1.1 * neckScale, 1.48 * neckScale, 0, 0, 0, -0.3));
+        headTipX = 1.55 * neckScale;
+        headTipY = 2.12 * neckScale;
+        fleshHead.add(makeMesh(new THREE.BoxGeometry(0.84, 0.34, 0.46), cfg.skin, headTipX, headTipY, 0));
+        addCuteEyes(fleshHead, headTipX, headTipY + 0.08, 0.23);
+
+        addSpineAndRibs(boneHead, 9, 0.05, headTipX - 0.25, 0.08, headTipY - 0.1, 0, 0);
+        boneHead.add(makeMesh(new THREE.BoxGeometry(0.8, 0.28, 0.42), BONE_COLOR, headTipX, headTipY, 0));
+      }
+      boneHead.visible = false;
+      headPivot.add(fleshHead, boneHead);
+
+      // 下巴
+      const jawPivot = new THREE.Group();
+      jawPivot.position.set(headTipX - 0.3, headTipY - 0.18, 0);
+      headPivot.add(jawPivot);
+      const fleshJaw = makeMesh(new THREE.BoxGeometry(0.7, 0.14, 0.36), cfg.belly, 0.3, -0.02, 0);
+      const boneJaw = makeMesh(new THREE.BoxGeometry(0.68, 0.11, 0.32), BONE_COLOR, 0.3, -0.02, 0);
+      boneJaw.visible = false;
+      jawPivot.add(fleshJaw, boneJaw);
+
+      // 尾巴
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(-1.35, 0.05, 0);
+      bodyPivot.add(tailPivot);
+
+      const fleshTail = new THREE.Group();
+      fleshTail.add(makeMesh(new THREE.ConeGeometry(0.32, 1.85, 6), cfg.skin, -0.85, 0, 0, 0, 0, Math.PI / 2));
+      if (cfg.style === 'ichthyosaur') {
+        fleshTail.add(makeMesh(new THREE.BoxGeometry(0.35, 1.15, 0.08), cfg.skin, -1.65, 0.1, 0, 0, 0, 0.25));
+      }
+
+      const boneTail = new THREE.Group();
+      for (let i = 0; i < 6; i++) {
+        const k = 1 - i * 0.12;
+        boneTail.add(makeMesh(new THREE.BoxGeometry(0.2 * k, 0.16 * k, 0.16 * k), BONE_COLOR, -0.2 - i * 0.26, 0, 0));
+      }
+      boneTail.visible = false;
+      tailPivot.add(fleshTail, boneTail);
+
+      const fleshParts = [fleshBody, fleshHead, fleshJaw, fleshTail];
+      const boneParts = [boneBody, boneHead, boneJaw, boneTail];
+      const flippers = [];
+
+      [
+        [0.52, -0.15, 0.82, 1],
+        [0.52, -0.15, -0.82, -1],
+        [-0.72, -0.15, 0.74, 1],
+        [-0.72, -0.15, -0.74, -1]
+      ].forEach(([x, y, z, side], idx) => {
+        const finPivot = new THREE.Group();
+        finPivot.position.set(x, y, z);
+        const fFin = makeMesh(new THREE.BoxGeometry(0.65, 0.1, 1.38), cfg.finColor, -0.15, 0, side * 0.62, 0, -side * 0.3, 0);
+        const bFin = new THREE.Group();
+        for (let finger = -2; finger <= 2; finger++) {
+          bFin.add(
+            makeMesh(
+              new THREE.BoxGeometry(0.07, 0.06, 0.9 - Math.abs(finger) * 0.14),
+              BONE_COLOR,
+              finger * 0.11 - 0.12,
+              0,
+              side * 0.78,
+              0,
+              finger * 0.12 - side * 0.25,
+              0
+            )
+          );
+        }
+        bFin.visible = false;
+        finPivot.add(fFin, bFin);
+        bodyPivot.add(finPivot);
+        flippers.push({ pivot: finPivot, side, isFront: idx < 2 });
+        fleshParts.push(fFin);
+        boneParts.push(bFin);
+      });
+
+      return {
+        root,
+        bodyPivot,
+        headPivot,
+        jawPivot,
+        tailPivot,
+        arms: [],
+        legs: [],
+        flippers,
+        fleshParts,
+        boneParts,
+        mouthOffset: new THREE.Vector3(1.1 + headTipX + 0.35, 1.65 + headTipY, 0),
+        baseY: 1.65
+      };
+    }
+
+    // 建立全部 15 隻恐龍的 3D 模型快取
+    const RIG_BUILDERS = {
+      // 【三疊紀 5 隻】
+      coelophysis: () => createBipedRig({ scale: 0.85, skin: 0xd97706, belly: 0xfde68a, bodyLen: 1.6, bodyH: 0.95, bodyW: 0.85, neckH: 1.0, headLen: 1.15, headH: 0.55, headW: 0.6, tailLen: 2.5, armLen: 0.55 }),
+      plateosaurus: () => createQuadrupedRig({ skin: 0xb45309, belly: 0xfcd34d, bodyLen: 2.1, bodyH: 1.25, bodyW: 1.15, legH: 1.25, frontLegH: 1.0, neckLen: 1.6, tailLen: 2.3 }),
+      eoraptor: () => createBipedRig({ scale: 0.72, skin: 0xea580c, belly: 0xfdba74, bodyLen: 1.4, bodyH: 0.9, bodyW: 0.8, neckH: 0.75, headLen: 0.95, headH: 0.52, headW: 0.58, tailLen: 2.0, armLen: 0.5 }),
+      herrerasaurus: () => createBipedRig({ scale: 0.95, skin: 0xb91c1c, belly: 0xfca5a5, bodyLen: 1.7, bodyH: 1.25, bodyW: 1.05, neckH: 0.9, headLen: 1.3, headH: 0.72, headW: 0.82, tailLen: 2.4, armLen: 0.6 }),
+      nothosaurus: () => createAquaticRig({ style: 'nothosaurus', skin: 0x0d9488, belly: 0x99f6e4, finColor: 0x14b8a6, bodyStretch: 1.3 }),
+
+      // 【侏羅紀 5 隻】
+      brachiosaurus: () => createQuadrupedRig({ skin: 0x52b788, belly: 0x95d5b2, bodyLen: 2.2, bodyH: 1.45, bodyW: 1.28, legH: 1.3, frontLegH: 1.68, bodyTilt: 0.2, neckLen: 3.1, tailLen: 2.4 }),
+      stegosaurus: () => createQuadrupedRig({ backStyle: 'stegosaurus', skin: 0x15803d, belly: 0x86efac, bodyLen: 2.2, bodyH: 1.35, bodyW: 1.25, legH: 1.05, frontLegH: 0.85, neckLen: 0.4, tailLen: 2.0 }),
+      allosaurus: () => createBipedRig({ crest: 'allosaur', scale: 0.98, skin: 0x047857, belly: 0x6ee7b7, bodyLen: 1.75, bodyH: 1.3, bodyW: 1.15, neckH: 0.95, headLen: 1.38, headH: 0.78, headW: 0.9, tailLen: 2.5, armLen: 0.52 }),
+      diplodocus: () => createQuadrupedRig({ skin: 0x2d6a4f, belly: 0x74c69d, bodyLen: 2.3, bodyH: 1.25, bodyW: 1.2, legH: 1.25, frontLegH: 1.15, neckLen: 2.8, tailLen: 3.3 }),
+      ichthyosaurus: () => createAquaticRig({ style: 'ichthyosaurus', skin: 0x0369a1, belly: 0xe0f2fe, finColor: 0x0284c7, bodyStretch: 1.45 }),
+
+      // 【白堊紀 5 隻】
+      trex: () => createBipedRig({ scale: 1.04, skin: 0xe76f51, belly: 0xf4a261, bodyLen: 1.75, bodyH: 1.35, bodyW: 1.2, neckH: 0.95, headLen: 1.45, headH: 0.82, headW: 0.96, tailLen: 2.5, armLen: 0.45 }),
+      triceratops: () => createQuadrupedRig({ headStyle: 'triceratops', skin: 0x2a9d8f, belly: 0x80ed99, bodyLen: 2.2, bodyH: 1.25, bodyW: 1.35, legH: 0.95, frontLegH: 0.95, neckLen: 0.3, tailLen: 1.8 }),
+      ankylosaurus: () => createQuadrupedRig({ backStyle: 'ankylosaurus', skin: 0x9a3412, belly: 0xfdba74, bodyLen: 2.25, bodyH: 1.05, bodyW: 1.55, legH: 0.72, frontLegH: 0.72, neckLen: 0.25, tailLen: 2.1 }),
+      parasaurolophus: () => createBipedRig({ crest: 'parasaur', scale: 0.96, skin: 0x0f766e, belly: 0x5eead4, bodyLen: 1.8, bodyH: 1.25, bodyW: 1.15, neckH: 0.95, headLen: 1.2, headH: 0.65, headW: 0.75, tailLen: 2.4, armLen: 0.6 }),
+      plesiosaurus: () => createAquaticRig({ style: 'plesiosaurus', skin: 0x0077b6, belly: 0x90e0ef, finColor: 0x0096c7, bodyStretch: 1.35 })
+    };
+
+    const rigCache = {};
+    function getRig(key) {
+      if (!rigCache[key]) rigCache[key] = RIG_BUILDERS[key]();
+      return rigCache[key];
+    }
+
+    const dinoStage = new THREE.Group();
+    scene.add(dinoStage);
+
+    let currentEra = 'triassic';
+    let currentKey = 'coelophysis';
+    let currentRig = getRig(currentKey);
+    dinoStage.add(currentRig.root);
+
+    let isFossilMode = false;
+    function setFossilAppearance(rig, fossil) {
+      rig.fleshParts.forEach((p) => (p.visible = !fossil));
+      rig.boneParts.forEach((p) => (p.visible = fossil));
+    }
+
+    // =========================================================
+    // 4. 動態渲染「紀」分頁與左側 5 隻恐龍按鈕
+    // =========================================================
+    const eraTabs = document.querySelectorAll('.era-tab');
+    const selectorContainer = document.getElementById('dino-selector');
+    const btnPrimaryFeed = document.getElementById('btn-feed-primary');
+    const btnLeaf = document.getElementById('btn-feed-leaf');
+    const btnMeteor = document.getElementById('btn-meteor');
+
+    function renderDinoButtons(eraKey) {
+      const eraObj = ERA_CATALOG[eraKey];
+      selectorContainer.innerHTML = '';
+
+      Object.entries(eraObj.dinos).forEach(([key, dino]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `dino-btn${dino.isAquatic ? ' is-water' : ''}${key === currentKey ? ' active' : ''}`;
+        btn.dataset.dino = key;
+        btn.innerHTML = `
+          <span class="dino-btn-name">${dino.name.replace('（水中）', '')}</span>
+          <span class="dino-btn-sub">${dino.shortSub}</span>
+        `;
+        btn.addEventListener('click', () => switchDino(key));
+        selectorContainer.appendChild(btn);
+      });
+    }
+
+    eraTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const era = tab.dataset.era;
+        if (era === currentEra || activeMeteor) return;
+        currentEra = era;
+        eraTabs.forEach((t) => t.classList.toggle('active', t.dataset.era === era));
+
+        const firstDinoKey = Object.keys(ERA_CATALOG[era].dinos)[0];
+        renderDinoButtons(era);
+        switchDino(firstDinoKey, true);
+      });
+    });
+
+    // =========================================================
+    // 5. 隕石墜落與變身化石系統
+    // =========================================================
+    let activeMeteor = null;
+    let shockwaveRing = null;
+    let cameraShake = 0;
+    const flashOverlay = document.getElementById('flash-overlay');
+
+    function createMeteorGroup() {
+      const group = new THREE.Group();
+      const core = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.95, 1),
+        new THREE.MeshStandardMaterial({ color: 0x3b1d14, emissive: 0xff4500, emissiveIntensity: 0.75, flatShading: true })
+      );
+      const flameOuter = new THREE.Mesh(
+        new THREE.ConeGeometry(1.25, 3.8, 10),
+        new THREE.MeshBasicMaterial({ color: 0xff6b00, transparent: true, opacity: 0.78 })
+      );
+      flameOuter.position.y = 1.6;
+      const flameInner = new THREE.Mesh(
+        new THREE.ConeGeometry(0.75, 2.8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffea00, transparent: true, opacity: 0.9 })
+      );
+      flameInner.position.y = 1.2;
+      group.add(core, flameOuter, flameInner);
+      return group;
+    }
+
+    btnMeteor.addEventListener('click', () => {
+      if (activeMeteor) return;
+
+      if (isFossilMode) {
+        isFossilMode = false;
+        setFossilAppearance(currentRig, false);
+        spawnBounce = 0.4;
+        actionState = 'happy';
+        actionTimer = 1.3;
+        spawnReactionParticles(new THREE.Vector3(0, 2, 0), true, 0x38bdf8);
+        updateUIForState();
+        showToast('時光倒流！恐龍重新復活充滿活力啦！', true);
+        return;
+      }
+
+      const meteorMesh = createMeteorGroup();
+      const startPos = new THREE.Vector3(-9, 14, -6);
+      const targetPos = new THREE.Vector3(0, currentRig.baseY + 0.8, 0);
+      meteorMesh.position.copy(startPos);
+
+      const dir = new THREE.Vector3().subVectors(targetPos, startPos).normalize();
+      meteorMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+
+      scene.add(meteorMesh);
+      activeMeteor = { mesh: meteorMesh, startPos, targetPos, progress: 0, duration: 0.78 };
+      actionState = 'anticipate';
+      actionTimer = 0.85;
+      showToast('哇！天上有巨大隕石掉下來了！', false);
+    });
+
+    function updateUIForState() {
+      const eraObj = ERA_CATALOG[currentEra];
+      const data = eraObj.dinos[currentKey];
+
+      landDecoGroup.visible = !data.isAquatic && !isFossilMode;
+      oceanDecoGroup.visible = data.isAquatic && !isFossilMode;
+
+      // 水裡的龍自動切換為「丟鮮小魚」按鈕，陸地的龍為「丟大肉塊」
+      if (data.isAquatic) {
+        btnPrimaryFeed.textContent = '丟鮮小魚';
+        btnPrimaryFeed.className = 'action-btn feed-fish';
+        btnPrimaryFeed.dataset.foodType = 'fish';
+      } else {
+        btnPrimaryFeed.textContent = '丟大肉塊';
+        btnPrimaryFeed.className = 'action-btn feed-meat';
+        btnPrimaryFeed.dataset.foodType = 'meat';
+      }
+
+      if (isFossilMode) {
+        nameEl.textContent = data.fossilName;
+        dietEl.textContent = '博物館化石';
+        dietEl.className = 'diet-tag diet-fossil';
+        descEl.textContent = data.fossilDesc;
+        btnMeteor.textContent = '時光倒流復活';
+        btnMeteor.classList.add('is-fossil');
+        btnPrimaryFeed.disabled = true;
+        btnLeaf.disabled = true;
+        scene.background.setHex(0x2b2623);
+        scene.fog.color.setHex(0x2b2623);
+        islandMat.color.setHex(0x9c8975);
+      } else {
+        nameEl.textContent = data.name;
+        dietEl.textContent = data.diet;
+        dietEl.className = `diet-tag ${data.dietClass}`;
+        descEl.textContent = data.desc;
+        btnMeteor.textContent = '隕石變身化石';
+        btnMeteor.classList.remove('is-fossil');
+        btnPrimaryFeed.disabled = false;
+        btnLeaf.disabled = false;
+
+        const skyHex = data.isAquatic ? 0x0a3656 : eraObj.skyColor;
+        const groundHex = data.isAquatic ? 0x1d6fa5 : eraObj.groundColor;
+        scene.background.setHex(skyHex);
+        scene.fog.color.setHex(skyHex);
+        islandMat.color.setHex(groundHex);
+      }
+    }
+
+    // =========================================================
+    // 6. 食物拋擲系統（3D 帶骨肉塊 / 3D 鮮小魚 / 3D 嫩樹葉）
+    // =========================================================
+    const activeFoods = [];
+    const particles = [];
+
+    function createMeatMesh() {
+      const group = new THREE.Group();
+      const meat = makeMesh(new THREE.CylinderGeometry(0.32, 0.35, 0.55, 8), 0xd62828, 0, 0, 0, 0, 0, Math.PI / 2);
+      const fatRing = makeMesh(new THREE.CylinderGeometry(0.33, 0.36, 0.14, 8), 0xf77f00, 0.08, 0, 0, 0, 0, Math.PI / 2);
+      const bone = makeMesh(new THREE.CylinderGeometry(0.09, 0.09, 0.95, 6), 0xfefae0, 0, 0, 0, 0, 0, Math.PI / 2);
+      group.add(meat, fatRing, bone);
+      return group;
+    }
+
+    // 新增：水裡龍專屬的 3D 鮮小魚模型
+    function createFishMesh() {
+      const group = new THREE.Group();
+      const body = makeMesh(new THREE.SphereGeometry(0.32, 8, 8), 0xff9f1c, 0, 0, 0);
+      body.scale.set(1.5, 0.72, 0.45);
+      const stripe = makeMesh(new THREE.BoxGeometry(0.14, 0.44, 0.32), 0xffffff, 0.05, 0, 0);
+      const tail = makeMesh(new THREE.ConeGeometry(0.24, 0.38, 4), 0xffbf69, 0.55, 0, 0, 0, 0, Math.PI / 2);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), new THREE.MeshBasicMaterial({ color: 0x111111 }));
+      eye.position.set(-0.28, 0.06, 0.14);
+      group.add(body, stripe, tail, eye);
+      return group;
+    }
+
+    function createLeafMesh() {
+      const group = new THREE.Group();
+      const stem = makeMesh(new THREE.CylinderGeometry(0.04, 0.05, 0.7, 5), 0x606c38, 0, 0, 0, 0, 0, Math.PI / 2);
+      const leaf1 = makeMesh(new THREE.SphereGeometry(0.32, 7, 7), 0x38b000, 0.1, 0.06, 0.12);
+      leaf1.scale.set(1.4, 0.35, 0.8);
+      const leaf2 = makeMesh(new THREE.SphereGeometry(0.28, 7, 7), 0x70e000, -0.05, 0.08, -0.14);
+      leaf2.scale.set(1.3, 0.35, 0.8);
+      group.add(stem, leaf1, leaf2);
+      return group;
+    }
+
+    function spawnReactionParticles(pos, isHappy, customColor = null, count = 14) {
+      const color = customColor ?? (isHappy ? 0xff4d6d : 0xadb5bd);
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(
+          isHappy ? new THREE.OctahedronGeometry(0.15, 0) : new THREE.DodecahedronGeometry(0.18, 0),
+          new THREE.MeshBasicMaterial({ color })
+        );
+        mesh.position.copy(pos);
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 2.0 + Math.random() * 3.2;
+        particles.push({
+          mesh,
+          vx: Math.cos(angle) * speed,
+          vy: 2.6 + Math.random() * 3.2,
+          vz: Math.sin(angle) * speed,
+          life: 1.0
+        });
+        scene.add(mesh);
+      }
+    }
+
+    let actionState = 'idle';
+    let actionTimer = 0;
+
+    const toastEl = document.getElementById('reaction-toast');
+    let toastTimeout;
+    function showToast(text, isHappy) {
+      toastEl.textContent = text;
+      toastEl.style.borderColor = isHappy ? '#10b981' : '#ef4444';
+      toastEl.classList.add('show');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => toastEl.classList.remove('show'), 2800);
+    }
+
+    function throwFood(type) {
+      if (isFossilMode || activeMeteor) return;
+      let mesh;
+      if (type === 'fish') mesh = createFishMesh();
+      else if (type === 'meat') mesh = createMeatMesh();
+      else mesh = createLeafMesh();
+
+      const startPos = new THREE.Vector3(5.6, 2.5, (Math.random() - 0.5) * 1.4);
+      mesh.position.copy(startPos);
+      scene.add(mesh);
+
+      const targetPos = currentRig.mouthOffset.clone();
+      activeFoods.push({
+        type,
+        mesh,
+        startPos,
+        targetPos,
+        progress: 0,
+        duration: 0.72,
+        rejected: false,
+        vx: 0,
+        vy: 0,
+        vz: 0
+      });
+
+      actionState = 'anticipate';
+      actionTimer = 0.85;
+    }
+
+    btnPrimaryFeed.addEventListener('click', () => throwFood(btnPrimaryFeed.dataset.foodType || 'meat'));
+    btnLeaf.addEventListener('click', () => throwFood('leaf'));
+
+    // =========================================================
+    // 7. 切換恐龍與語音朗讀
+    // =========================================================
+    const nameEl = document.getElementById('dino-name');
+    const dietEl = document.getElementById('dino-diet');
+    const eraEl = document.getElementById('dino-era');
+    const sizeEl = document.getElementById('dino-size');
+    const descEl = document.getElementById('dino-desc');
+    const speakBtn = document.getElementById('speak-btn');
+
+    let spawnBounce = 1;
+
+    function switchDino(key, force = false) {
+      if ((key === currentKey && !force) || activeMeteor) return;
+      window.speechSynthesis?.cancel();
+
+      dinoStage.remove(currentRig.root);
+      currentKey = key;
+      currentRig = getRig(key);
+      setFossilAppearance(currentRig, isFossilMode);
+      dinoStage.add(currentRig.root);
+
+      actionState = 'idle';
+      spawnBounce = 0.25;
+
+      const data = ERA_CATALOG[currentEra].dinos[key];
+      eraEl.textContent = data.era;
+      sizeEl.textContent = data.size;
+      updateUIForState();
+
+      controls.target.set(0.5, key === 'brachiosaurus' || key === 'diplodocus' ? 2.5 : 1.9, 0);
+      document.querySelectorAll('.dino-btn').forEach((b) => b.classList.toggle('active', b.dataset.dino === key));
+    }
+
+    speakBtn.addEventListener('click', () => {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const data = ERA_CATALOG[currentEra].dinos[currentKey];
+      const title = isFossilMode ? data.fossilName : `${data.name}，${data.diet}`;
+      const content = isFossilMode ? data.fossilDesc : data.desc;
+      const u = new SpeechSynthesisUtterance(`${title}。${content}`);
+      u.lang = 'zh-TW';
+      u.rate = 0.94;
+      u.pitch = 1.08;
+      window.speechSynthesis.speak(u);
+    });
+
+    // 初始化畫面
+    renderDinoButtons('triassic');
+    switchDino('coelophysis', true);
+
+    // =========================================================
+    // 8. 主動畫迴圈
+    // =========================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.getElapsedTime();
+
+      if (spawnBounce < 1) {
+        spawnBounce += (1 - spawnBounce) * 0.16;
+        if (1 - spawnBounce < 0.005) spawnBounce = 1;
+      }
+      dinoStage.scale.setScalar(spawnBounce);
+
+      if (oceanDecoGroup.visible) {
+        waterBubbles.forEach((b) => {
+          b.mesh.position.y += b.speed * dt;
+          b.mesh.position.x += Math.sin(t * 2 + b.wobble) * 0.006;
+          if (b.mesh.position.y > 6.2) b.mesh.position.y = 0.2;
+        });
+      }
+
+      const rig = currentRig;
+      const motionFactor = isFossilMode ? 0.25 : 1.0;
+
+      const breath = Math.sin(t * 2.8) * motionFactor;
+      rig.tailPivot.rotation.y = Math.sin(t * 3.2) * 0.28 * motionFactor;
+      rig.tailPivot.rotation.z = Math.cos(t * 2.5) * 0.06 * motionFactor;
+
+      if (rig.arms.length) {
+        rig.arms[0].rotation.z = Math.sin(t * 3.5) * 0.18 * motionFactor;
+        rig.arms[1].rotation.z = -Math.sin(t * 3.5) * 0.18 * motionFactor;
+      }
+
+      if (rig.flippers.length) {
+        const swimSpeed = actionState === 'happy' ? 9.5 : 3.2;
+        rig.flippers.forEach((f) => {
+          const phase = f.isFront ? 0 : Math.PI * 0.65;
+          f.pivot.rotation.x = Math.sin(t * swimSpeed + phase) * 0.42 * f.side * motionFactor;
+          f.pivot.rotation.y = Math.cos(t * swimSpeed + phase) * 0.22 * f.side * motionFactor;
+        });
+      }
+
+      if (actionState === 'idle') {
+        const floatY = rig.baseY > 0
+          ? rig.baseY + Math.sin(t * 2.1) * 0.22 * motionFactor
+          : Math.abs(Math.sin(t * 2.2)) * 0.04 * motionFactor;
+
+        rig.root.position.y = floatY;
+        rig.bodyPivot.rotation.z = breath * (rig.baseY > 0 ? 0.06 : 0.03);
+        rig.headPivot.rotation.z = Math.sin(t * 1.9) * 0.08 * motionFactor;
+        rig.headPivot.rotation.y = Math.sin(t * 1.1) * 0.14 * motionFactor;
+        rig.jawPivot.rotation.z = Math.max(0, Math.sin(t * 1.5)) * 0.08 * motionFactor;
+
+        rig.legs.forEach((leg, i) => {
+          const phase = i % 2 === 0 ? 0 : Math.PI;
+          leg.rotation.z = Math.sin(t * 2.2 + phase) * 0.06 * motionFactor;
+        });
+      } else if (actionState === 'anticipate') {
+        rig.headPivot.rotation.z = THREE.MathUtils.lerp(rig.headPivot.rotation.z, 0.25, 0.2);
+        rig.headPivot.rotation.y = THREE.MathUtils.lerp(rig.headPivot.rotation.y, 0, 0.2);
+        rig.jawPivot.rotation.z = THREE.MathUtils.lerp(rig.jawPivot.rotation.z, 0.55, 0.25);
+        actionTimer -= dt;
+        if (actionTimer <= 0) actionState = 'idle';
+      } else if (actionState === 'happy') {
+        const jump = rig.baseY + Math.abs(Math.sin(t * 11)) * 0.45;
+        rig.root.position.y = jump;
+        rig.headPivot.rotation.z = Math.sin(t * 12) * 0.15;
+        rig.jawPivot.rotation.z = Math.abs(Math.sin(t * 18)) * 0.42;
+        rig.tailPivot.rotation.y = Math.sin(t * 14) * 0.55;
+        rig.legs.forEach((leg, i) => {
+          leg.rotation.z = Math.sin(t * 11 + i) * 0.25;
+        });
+
+        actionTimer -= dt;
+        if (actionTimer <= 0) {
+          rig.root.position.y = rig.baseY;
+          actionState = 'idle';
+        }
+      } else if (actionState === 'reject') {
+        rig.root.position.y = rig.baseY;
+        rig.headPivot.rotation.y = Math.sin(t * 22) * 0.45;
+        rig.jawPivot.rotation.z = 0.05;
+        actionTimer -= dt;
+        if (actionTimer <= 0) {
+          rig.headPivot.rotation.y = 0;
+          actionState = 'idle';
+        }
+      }
+
+      // 隕石墜落與變身
+      if (activeMeteor) {
+        activeMeteor.progress += dt / activeMeteor.duration;
+        const p = Math.min(activeMeteor.progress, 1);
+        const easeP = p * p;
+
+        activeMeteor.mesh.position.lerpVectors(activeMeteor.startPos, activeMeteor.targetPos, easeP);
+        activeMeteor.mesh.rotation.y += dt * 10;
+
+        if (Math.random() < 0.75) {
+          spawnReactionParticles(activeMeteor.mesh.position, false, 0xff7b00, 2);
+        }
+
+        if (p >= 1) {
+          scene.remove(activeMeteor.mesh);
+          activeMeteor = null;
+
+          flashOverlay.style.opacity = '0.88';
+          setTimeout(() => (flashOverlay.style.opacity = '0'), 60);
+          cameraShake = 0.45;
+
+          if (shockwaveRing) scene.remove(shockwaveRing);
+          shockwaveRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.5, 1.1, 32),
+            new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+          );
+          shockwaveRing.rotation.x = -Math.PI / 2;
+          shockwaveRing.position.y = 0.05;
+          scene.add(shockwaveRing);
+
+          isFossilMode = true;
+          setFossilAppearance(currentRig, true);
+          spawnBounce = 0.72;
+          actionState = 'idle';
+          spawnReactionParticles(new THREE.Vector3(0, currentRig.baseY + 1.2, 0), false, 0xe2e8f0, 26);
+          updateUIForState();
+          showToast('轟隆！變身成博物館骨骼化石啦！', false);
+        }
+      }
+
+      if (shockwaveRing) {
+        shockwaveRing.scale.addScalar(dt * 12);
+        shockwaveRing.material.opacity -= dt * 1.6;
+        if (shockwaveRing.material.opacity <= 0) {
+          scene.remove(shockwaveRing);
+          shockwaveRing = null;
+        }
+      }
+
+      // 食物飛行拋物線（小魚還會擺尾游向嘴巴！）
+      for (let i = activeFoods.length - 1; i >= 0; i--) {
+        const f = activeFoods[i];
+
+        if (!f.rejected) {
+          f.progress += dt / f.duration;
+          const p = Math.min(f.progress, 1);
+
+          f.mesh.position.lerpVectors(f.startPos, f.targetPos, p);
+          f.mesh.position.y += Math.sin(p * Math.PI) * 2.1;
+
+          if (f.type === 'fish') {
+            f.mesh.rotation.y = Math.sin(t * 24) * 0.35; // 小魚活潑擺動
+          } else {
+            f.mesh.rotation.z += dt * 7;
+            f.mesh.rotation.x += dt * 4;
+          }
+
+          if (p >= 1) {
+            const data = ERA_CATALOG[currentEra].dinos[currentKey];
+            const isLiked = f.type === data.favoriteFood;
+
+            if (isLiked) {
+              scene.remove(f.mesh);
+              activeFoods.splice(i, 1);
+              actionState = 'happy';
+              actionTimer = 1.45;
+              spawnReactionParticles(f.targetPos, true, data.isAquatic ? 0x38bdf8 : null);
+              showToast(data.likeMsg, true);
+            } else {
+              f.rejected = true;
+              f.vx = 3.5 + Math.random() * 1.5;
+              f.vy = 4.2;
+              f.vz = (Math.random() - 0.5) * 3.5;
+              actionState = 'reject';
+              actionTimer = 1.1;
+              spawnReactionParticles(f.targetPos, false);
+              showToast(data.dislikeMsg, false);
+            }
+          }
+        } else {
+          f.vy -= 14 * dt;
+          f.mesh.position.x += f.vx * dt;
+          f.mesh.position.y += f.vy * dt;
+          f.mesh.position.z += f.vz * dt;
+          f.mesh.rotation.z -= dt * 12;
+
+          if (f.mesh.position.y < -1) {
+            scene.remove(f.mesh);
+            activeFoods.splice(i, 1);
+          }
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt * 1.2;
+        pt.vy -= 6 * dt;
+        pt.mesh.position.x += pt.vx * dt;
+        pt.mesh.position.y += pt.vy * dt;
+        pt.mesh.position.z += pt.vz * dt;
+        pt.mesh.scale.setScalar(Math.max(0.01, pt.life));
+        pt.mesh.rotation.y += dt * 5;
+
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      controls.update();
+
+      if (cameraShake > 0) {
+        camera.position.x += (Math.random() - 0.5) * cameraShake;
+        camera.position.y += (Math.random() - 0.5) * cameraShake;
+        cameraShake *= 0.86;
+        if (cameraShake < 0.01) cameraShake = 0;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
